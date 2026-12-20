@@ -2,8 +2,31 @@ const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const minecraftData = require('minecraft-data');
 const pvp = require('mineflayer-pvp').plugin;
+const fs = require('fs');
+const path = require('path');
 
-// Generate a random username for the bot
+function loadConfig() {
+  const configPath = path.join(__dirname, 'config.json');
+  const defaults = {
+    host: 'localhost',
+    port: 1111,
+    username: '',
+    auth: 'offline',
+    master: 'glitchoff',
+    autoReconnectSeconds: 5,
+  };
+
+  try {
+    const raw = fs.readFileSync(configPath, 'utf8');
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch (err) {
+    console.warn(`Could not read config.json, using defaults: ${err.message}`);
+    return defaults;
+  }
+}
+
+const config = loadConfig();
+
 function generateRandomUsername() {
   const adjectives = ['Fast', 'Smart', 'Mighty', 'Sneaky', 'Happy', 'Crazy', 'Brave'];
   const nouns = ['Bot', 'Explorer', 'Miner', 'Jumper', 'Runner', 'Digger', 'Guardian'];
@@ -13,113 +36,114 @@ function generateRandomUsername() {
   return `${adjective}${noun}${number}`;
 }
 
-// Minecraft server credentials
-const serverOptions = {
-  host: 'localhost',
-  port: 1111,
-  username: generateRandomUsername(),
-  version: false,
-};
-
-// Create the bot
-const bot = mineflayer.createBot(serverOptions);
-bot.loadPlugin(pathfinder);
-bot.loadPlugin(pvp);
-
-// Function to follow the player "glitchoff"
-function followGlitchoff() {
-  const mcData = minecraftData(bot.version);
-  const movements = new Movements(bot, mcData);
-  bot.pathfinder.setMovements(movements);
-
-  const checkGlitchoffEntity = () => {
-    const player = bot.players['glitchoff'];
-
-    if (!player || !player.entity) {
-      setTimeout(checkGlitchoffEntity, 1000);
-      return;
-    }
-
-    bot.chat('Following glitchoff');
-    const goal = new goals.GoalFollow(player.entity, 1); // Follow with 1 block distance
-    bot.pathfinder.setGoal(goal, true);
+function startBot() {
+  const serverOptions = {
+    host: process.env.MC_HOST || config.host,
+    port: Number(process.env.MC_PORT || config.port),
+    username: process.env.MC_USERNAME || config.username || generateRandomUsername(),
+    auth: config.auth || 'offline',
+    version: config.version || false,
   };
 
-  checkGlitchoffEntity();
-}
+  const master = process.env.MC_MASTER || config.master;
+  const bot = mineflayer.createBot(serverOptions);
+  bot.loadPlugin(pathfinder);
+  bot.loadPlugin(pvp);
 
-// Function to detect and attack nearby hostile mobs
-function protectGlitchoff() {
-  const attackRadius = 10;
-  const player = bot.players['glitchoff'];
+  function followMaster() {
+    const mcData = minecraftData(bot.version);
+    const movements = new Movements(bot, mcData);
+    bot.pathfinder.setMovements(movements);
 
-  if (!player || !player.entity) return;
+    const checkMasterEntity = () => {
+      const player = bot.players[master];
 
-  // List of hostile mobs
-  const hostileMobs = ['zombie', 'skeleton', 'spider', 'creeper', 'witch', 'enderman', 'drowned', 'husk'];
+      if (!player || !player.entity) {
+        setTimeout(checkMasterEntity, 1000);
+        return;
+      }
 
-  const nearbyHostileMob = bot.nearestEntity((entity) => {
-    if (hostileMobs.includes(entity.name)) {
-      const distance = entity.position.distanceTo(player.entity.position);
-      return distance <= attackRadius;
+      bot.chat(`Following ${master}`);
+      const goal = new goals.GoalFollow(player.entity, 1);
+      bot.pathfinder.setGoal(goal, true);
+    };
+
+    checkMasterEntity();
+  }
+
+  function protectMaster() {
+    const attackRadius = 10;
+    const player = bot.players[master];
+
+    if (!player || !player.entity) return;
+
+    const hostileMobs = ['zombie', 'skeleton', 'spider', 'creeper', 'witch', 'enderman', 'drowned', 'husk'];
+
+    const nearbyHostileMob = bot.nearestEntity((entity) => {
+      if (hostileMobs.includes(entity.name)) {
+        const distance = entity.position.distanceTo(player.entity.position);
+        return distance <= attackRadius;
+      }
+      return false;
+    });
+
+    if (nearbyHostileMob) {
+      bot.chat(`Attacking ${nearbyHostileMob.name} to protect ${master}!`);
+      bot.pvp.attack(nearbyHostileMob);
     }
-    return false;
+  }
+
+  bot.on('login', () => {
+    console.log(`Bot logged in as ${bot.username}`);
   });
 
-  if (nearbyHostileMob) {
-    bot.chat(`Attacking ${nearbyHostileMob.name} to protect glitchoff!`);
-    bot.pvp.attack(nearbyHostileMob); // Attack the mob
-  }
+  bot.on('spawn', () => {
+    console.log('Bot has spawned in the world.');
+    followMaster();
+  });
+
+  bot.on('playerJoined', (player) => {
+    if (player.username === master) {
+      console.log(`${master} joined the server, following and protecting...`);
+      followMaster();
+    }
+  });
+
+  bot.on('respawn', () => {
+    console.log('Bot respawned, resuming follow and protection...');
+    followMaster();
+  });
+
+  setInterval(() => {
+    protectMaster();
+  }, 1000);
+
+  bot.on('chat', (username, message) => {
+    if (username === bot.username) return;
+    console.log(`<${username}>: ${message}`);
+
+    if (message === 'stop') {
+      bot.pathfinder.setGoal(null);
+      bot.chat('Stopped following.');
+    }
+  });
+
+  bot.on('kicked', (reason) => {
+    console.log('Bot was kicked:', reason);
+  });
+
+  bot.on('error', (err) => {
+    console.error('An error occurred:', err);
+  });
+
+  bot.on('end', () => {
+    console.log('Bot disconnected from the server.');
+    const delay = Number(config.autoReconnectSeconds || 5);
+    if (delay > 0) {
+      console.log(`Reconnecting in ${delay} seconds...`);
+      setTimeout(startBot, delay * 1000);
+    }
+  });
 }
 
-// Event handlers
-bot.on('login', () => {
-  console.log(`Bot logged in as ${bot.username}`);
-});
-
-bot.on('spawn', () => {
-  console.log('Bot has spawned in the world.');
-  followGlitchoff();
-});
-
-// Automatically try to follow and protect glitchoff if they respawn, re-enter, or if the bot respawns
-bot.on('playerJoined', (player) => {
-  if (player.username === 'glitchoff') {
-    console.log('glitchoff joined the server, following and protecting...');
-    followGlitchoff();
-  }
-});
-
-bot.on('respawn', () => {
-  console.log('Bot respawned, resuming follow and protection...');
-  followGlitchoff();
-});
-
-// Check for hostile mobs every 1 second
-setInterval(() => {
-  protectGlitchoff();
-}, 1000);
-
-// Chat command to stop following
-bot.on('chat', (username, message) => {
-  if (username === bot.username) return;
-  console.log(`<${username}>: ${message}`);
-
-  if (message === 'stop') {
-    bot.pathfinder.setGoal(null); // Stop following
-    bot.chat('Stopped following.');
-  }
-});
-
-// Error handling
-bot.on('kicked', (reason) => {
-  console.log('Bot was kicked:', reason);
-});
-
-bot.on('error', (err) => {
-  console.error('An error occurred:', err);
-});
-
-bot.on('end', () => {
-  console.log('Bot disconnected from the server.');
-});
+startBot();

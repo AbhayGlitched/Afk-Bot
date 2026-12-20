@@ -1,4 +1,10 @@
-{
+﻿{
+  "name": "afk-bot",
+  "private": true,
+  "scripts": {
+    "start": "node joinServer.js",
+    "enemy": "node enemy.js"
+  },
   "dependencies": {
     "minecraft-data": "^3.78.0",
     "mineflayer": "^4.23.0",
