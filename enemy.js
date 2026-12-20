@@ -45,14 +45,18 @@ async function equipWeapon() {
 
 // Function to find the nearest target player
 function findNearestPlayer() {
-  const target = bot.players[targetPlayers.find(name => bot.players[name] && bot.players[name].entity)];
-  if (target && target.entity) {
-    const distance = bot.entity.position.distanceTo(target.entity.position);
-    if (distance <= attackRadius) {
-      return target.entity;
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const name of targetPlayers) {
+    const player = bot.players[name];
+    if (!player || !player.entity) continue;
+    const distance = bot.entity.position.distanceTo(player.entity.position);
+    if (distance <= attackRadius && distance < nearestDistance) {
+      nearest = player.entity;
+      nearestDistance = distance;
     }
   }
-  return null;
+  return nearest;
 }
 
 // Function to engage in combat
