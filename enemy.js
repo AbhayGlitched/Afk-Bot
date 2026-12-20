@@ -71,10 +71,15 @@ bot.on('login', () => {
   console.log(`Enemy Bot logged in as ${bot.username}`);
 });
 
+let combatInterval = null;
+
 bot.on('spawn', async () => {
   console.log('Enemy Bot has spawned.');
   await equipWeapon(); // Equip a weapon if available
-  setInterval(engageInCombat, 1000); // Check for combat every second
+  // spawn fires again on respawn, so only register the combat loop once.
+  if (!combatInterval) {
+    combatInterval = setInterval(engageInCombat, 1000); // Check for combat every second
+  }
 });
 
 bot.on('playerJoined', async (player) => {
