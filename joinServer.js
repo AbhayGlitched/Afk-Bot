@@ -1,9 +1,11 @@
-const mineflayer = require('mineflayer');
+﻿const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const minecraftData = require('minecraft-data');
 const pvp = require('mineflayer-pvp').plugin;
 const fs = require('fs');
 const path = require('path');
+const { logStatus } = require('./modules/status');
+const { scheduleReconnect } = require('./modules/reconnect');
 
 function loadConfig() {
   const configPath = path.join(__dirname, 'config.json');
@@ -99,6 +101,7 @@ function startBot() {
 
   bot.on('spawn', () => {
     console.log('Bot has spawned in the world.');
+    logStatus(bot, master, 'spawn');
     followMaster();
   });
 
@@ -111,6 +114,7 @@ function startBot() {
 
   bot.on('respawn', () => {
     console.log('Bot respawned, resuming follow and protection...');
+    logStatus(bot, master, 'respawn');
     followMaster();
   });
 
@@ -138,11 +142,7 @@ function startBot() {
 
   bot.on('end', () => {
     console.log('Bot disconnected from the server.');
-    const delay = Number(config.autoReconnectSeconds || 5);
-    if (delay > 0) {
-      console.log(`Reconnecting in ${delay} seconds...`);
-      setTimeout(startBot, delay * 1000);
-    }
+    scheduleReconnect(startBot, config, console);
   });
 }
 
