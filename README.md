@@ -4,10 +4,8 @@ Small Mineflayer bots for a local Minecraft server.
 
 ## Scripts
 
-- `joinServer.js`: joins the server and follows the player `glitchoff`. It checks for nearby hostile mobs and attacks them.
+- `joinServer.js`: joins the server, follows the configured master player, and attacks nearby hostile mobs.
 - `enemy.js`: joins the server and attacks configured target players when they are within range.
-- `joinServer copy.js`: older copy of the join script kept in the repo.
-- `de.c`: placeholder file.
 
 ## Requirements
 
@@ -22,26 +20,36 @@ npm install
 
 ## Configuration
 
-Both bot scripts currently use local server settings:
+Edit `config.json`:
 
-```js
-host: 'localhost'
-port: 1111
+```json
+{
+  "host": "localhost",
+  "port": 1111,
+  "username": "",
+  "auth": "offline",
+  "master": "glitchoff",
+  "targets": ["glitchoff", "abhinaycraft"],
+  "autoReconnectSeconds": 5
+}
 ```
 
-Update `serverOptions` in the script you run if your server uses different values.
+You can also override values with environment variables:
 
-- `joinServer.js` follows and protects the player name `glitchoff`.
-- `enemy.js` targets the names in `targetPlayers`.
+- `MC_HOST`
+- `MC_PORT`
+- `MC_USERNAME`
+- `MC_MASTER`
 
 ## Run
 
 ```bash
-node joinServer.js
-node enemy.js
+npm run start
+npm run enemy
 ```
 
 ## Notes
 
 - These bots are meant for a local/private server.
+- `joinServer.js` will try to reconnect after disconnect when `autoReconnectSeconds` is greater than 0.
 - Stop the bot with `Ctrl+C` in the terminal.

@@ -2,8 +2,30 @@ const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const minecraftData = require('minecraft-data');
 const pvp = require('mineflayer-pvp').plugin;
+const fs = require('fs');
+const path = require('path');
 
-// Generate a random username for the bot
+function loadConfig() {
+  const configPath = path.join(__dirname, 'config.json');
+  const defaults = {
+    host: 'localhost',
+    port: 1111,
+    username: '',
+    auth: 'offline',
+    targets: ['glitchoff', 'abhinaycraft'],
+  };
+
+  try {
+    const raw = fs.readFileSync(configPath, 'utf8');
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch (err) {
+    console.warn(`Could not read config.json, using defaults: ${err.message}`);
+    return defaults;
+  }
+}
+
+const config = loadConfig();
+
 function generateRandomUsername() {
   const adjectives = ['Dark', 'Evil', 'Angry', 'Aggressive', 'Fierce', 'Vicious'];
   const nouns = ['Warrior', 'Bandit', 'Enemy', 'Hunter', 'Fighter', 'Assailant'];
@@ -13,24 +35,23 @@ function generateRandomUsername() {
   return `${adjective}${noun}${number}`;
 }
 
-// Minecraft server credentials
 const serverOptions = {
-  host: 'localhost',
-  port: 1111,
-  username: generateRandomUsername(),
-  version: false,
+  host: process.env.MC_HOST || config.host,
+  port: Number(process.env.MC_PORT || config.port),
+  username: process.env.MC_USERNAME || config.username || generateRandomUsername(),
+  auth: config.auth || 'offline',
+  version: config.version || false,
 };
 
-// Create the enemy bot
 const bot = mineflayer.createBot(serverOptions);
 bot.loadPlugin(pathfinder);
 bot.loadPlugin(pvp);
 
-// Attack radius for the bot to engage in PvP
 const attackRadius = 10;
-const targetPlayers = ['glitchoff', 'abhinaycraft'];
+const targetPlayers = Array.isArray(config.targets) && config.targets.length > 0
+  ? config.targets
+  : ['glitchoff', 'abhinaycraft'];
 
-// Equip a weapon if available
 async function equipWeapon() {
   const weapon = bot.inventory.items().find(item => item.name.includes('sword') || item.name.includes('axe'));
   if (weapon) {
@@ -43,7 +64,6 @@ async function equipWeapon() {
   }
 }
 
-// Function to find the nearest target player
 function findNearestPlayer() {
   let nearest = null;
   let nearestDistance = Infinity;
@@ -59,7 +79,6 @@ function findNearestPlayer() {
   return nearest;
 }
 
-// Function to engage in combat
 function engageInCombat() {
   const targetEntity = findNearestPlayer();
   if (targetEntity) {
@@ -70,7 +89,6 @@ function engageInCombat() {
   }
 }
 
-// Event handlers
 bot.on('login', () => {
   console.log(`Enemy Bot logged in as ${bot.username}`);
 });
@@ -79,10 +97,9 @@ let combatInterval = null;
 
 bot.on('spawn', async () => {
   console.log('Enemy Bot has spawned.');
-  await equipWeapon(); // Equip a weapon if available
-  // spawn fires again on respawn, so only register the combat loop once.
+  await equipWeapon();
   if (!combatInterval) {
-    combatInterval = setInterval(engageInCombat, 1000); // Check for combat every second
+    combatInterval = setInterval(engageInCombat, 1000);
   }
 });
 
@@ -93,7 +110,6 @@ bot.on('playerJoined', async (player) => {
   }
 });
 
-// Automatically stop PvP when no players are in range
 bot.on('playerLeft', (player) => {
   if (targetPlayers.includes(player.username)) {
     bot.pvp.stop();
@@ -101,7 +117,6 @@ bot.on('playerLeft', (player) => {
   }
 });
 
-// Chat commands for testing
 bot.on('chat', (username, message) => {
   if (username === bot.username) return;
   if (message === 'stop') {
@@ -110,7 +125,6 @@ bot.on('chat', (username, message) => {
   }
 });
 
-// Error handling
 bot.on('kicked', (reason) => {
   console.log('Enemy Bot was kicked:', reason);
 });

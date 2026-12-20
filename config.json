@@ -1,0 +1,9 @@
+﻿{
+  "host": "localhost",
+  "port": 1111,
+  "username": "",
+  "auth": "offline",
+  "master": "glitchoff",
+  "targets": ["glitchoff", "abhinaycraft"],
+  "autoReconnectSeconds": 5
+}
