@@ -1,6 +1,7 @@
 const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const minecraftData = require('minecraft-data');
+const pvp = require('mineflayer-pvp').plugin;
 
 // Generate a random username for the bot
 function generateRandomUsername() {
@@ -23,6 +24,7 @@ const serverOptions = {
 // Create the bot
 const bot = mineflayer.createBot(serverOptions);
 bot.loadPlugin(pathfinder);
+bot.loadPlugin(pvp);
 
 // Function to follow the player "glitchoff"
 function followGlitchoff() {
